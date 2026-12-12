@@ -57,7 +57,7 @@ func _process(delta: float) -> void:
 
 
 func _spit() -> void:
-	var ball := MoltenBall.new()
+	var ball := LavaGlob.new()
 	var offset := Vector2.RIGHT.rotated(randf() * TAU) * RADIUS * sqrt(randf())  # anywhere in the circle
 	ball.from = global_position - Vector2(0, GROUND_DROP)
 	ball.to = ball.from + offset
@@ -104,7 +104,7 @@ func _ellipse(centre: Vector2, radius: Vector2, color: Color) -> void:
 ## A blob of molten rock thrown out of a Volcano: arcs through the air
 ## (its shadow runs along the ground), trailing embers, and bursts into a
 ## small fire explosion where it lands.
-class MoltenBall extends Node2D:
+class LavaGlob extends Node2D:
 	const FLIGHT := 0.45
 	const ARC := 26.0
 	const TAIL_TIME := 0.16  # how much of its flight the tail covers

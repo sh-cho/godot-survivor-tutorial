@@ -62,6 +62,13 @@ var chain_bounces := 0
 ## Alt colour (SkillPalette) for its hit effects and chains; null = original.
 var palette: SkillPalette
 var chain_damage_share := 0.5
+## Fire Wall: flat fire damage added to each hit (gained flying through a
+## wall of fire), and the walls it already took fire from.
+var added_fire := 0.0
+var fire_walls: Array = []
+## Bounces off walls and rocks this many more times instead of stopping
+## (Snipe Shot).
+var wall_bounces := 0
 
 
 func _ready() -> void:
@@ -80,10 +87,16 @@ func _physics_process(delta: float) -> void:
 	if homing > 0.0:
 		_steer(delta)
 	var step := speed * delta
+	var before_step := global_position
 	global_position += direction * step
 	_distance_travelled += step
-	# Walls and rocks stop projectiles.
+	if not FireWall.walls.is_empty():
+		FireWall.check_projectile(self, before_step)
+	# Walls and rocks stop projectiles (or turn them back: wall_bounces).
 	if Arena.current != null and Arena.current.is_blocked(global_position):
+		if wall_bounces > 0:
+			_bounce_off_wall(before_step)
+			return
 		_play_hit_effect()
 		_explode()
 		queue_free()
@@ -93,6 +106,9 @@ func _physics_process(delta: float) -> void:
 		if _already_hit.has(target):
 			continue
 		target.take_damage(damage, damage_type, crit)
+		if added_fire > 0.0 and target.health > 0.0:
+			target.take_damage(added_fire, SkillTags.Tag.FIRE, crit)
+			Weapon.apply_ailments(target, added_fire, [SkillTags.Tag.FIRE], crit)
 		_play_hit_effect(target.global_position)
 		if chain_bounces > 0 and is_instance_valid(source):
 			ChainLightning.start(get_parent(), source, target, damage * chain_damage_share, chain_bounces, crit, palette)
@@ -140,6 +156,26 @@ func _explode() -> void:
 	blast.target_groups = target_groups
 
 
+## Reflects off the wall it just flew into: flips whichever direction
+## (sideways or up/down) ran into it, or both in a corner.
+func _bounce_off_wall(from: Vector2) -> void:
+	wall_bounces -= 1
+	_play_hit_effect()
+	var arena := Arena.current
+	var flip_x := arena.is_blocked(Vector2(global_position.x, from.y))
+	var flip_y := arena.is_blocked(Vector2(from.x, global_position.y))
+	if not flip_x and not flip_y:
+		flip_x = true
+		flip_y = true
+	if flip_x:
+		direction.x = -direction.x
+	if flip_y:
+		direction.y = -direction.y
+	global_position = from
+	rotation = direction.angle()
+	_already_hit.clear()  # can hit the same enemies again on the way back
+
+
 ## Homing: turn a little towards the nearest enemy it hasn't hit.
 func _steer(delta: float) -> void:
 	var best: BaseCharacter = null
@@ -180,6 +216,16 @@ func _bounce_from(from: BaseCharacter) -> bool:
 
 
 func _draw() -> void:
+	if added_fire > 0.0:
+		# Wreathed in flames from the fire wall: a flickering tail.
+		var flicker := sin(_distance_travelled * 0.4) * 1.5
+		draw_colored_polygon(PackedVector2Array([Vector2(4, -3), Vector2(-14 + flicker, 0), Vector2(4, 3)]), Color(1.0, 0.45, 0.1, 0.75))
+		draw_colored_polygon(PackedVector2Array([Vector2(3, -1.5), Vector2(-8 - flicker, 0), Vector2(3, 1.5)]), Color(1.0, 0.85, 0.35, 0.9))
+	_draw_body()
+
+
+## The projectile itself (subclasses draw their own).
+func _draw_body() -> void:
 	if not frames.is_empty():
 		var frame := frames[int(_anim_time * frames_per_second) % frames.size()]
 		var size := frame.get_size() * sprite_scale

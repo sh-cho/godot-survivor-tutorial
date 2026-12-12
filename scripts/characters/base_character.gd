@@ -170,6 +170,9 @@ var relics: Array[Relic] = []
 var ascendancy: Ascendancy
 ## Damage taken is multiplied by this (Berserker: 0.75).
 var damage_taken_multiplier := 1.0
+## Multiplies the next real hit taken (not damage over time), then resets
+## to 1 (Ground Slam: launched enemies take double from the next hit).
+var next_hit_multiplier := 1.0
 ## Set while taking damage from the floor (explosions, comets...), so
 ## "when hit" effects can ignore it.
 var is_ground_damage := false
@@ -1601,6 +1604,9 @@ func take_damage(amount: float, damage_type: int = SkillTags.Tag.PHYSICAL, crit:
 		if ascendancy != null and not is_ground_damage:
 			ascendancy.on_hit_taken(amount)
 	amount *= damage_taken_multiplier
+	if next_hit_multiplier != 1.0 and not is_damage_over_time:
+		amount *= next_hit_multiplier
+		next_hit_multiplier = 1.0
 	time_since_damage = 0.0  # interrupts energy shield recharge
 	amount *= 1.0 + shock_amount
 	_on_damage_taken(amount, damage_type, crit)
