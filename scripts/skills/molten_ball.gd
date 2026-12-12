@@ -112,6 +112,10 @@ class Ball extends Node2D:
 			var look := HeroAnimator.sheet_frames(sheet)
 			if not look["frames"].is_empty():
 				SkillPalette.apply(VfxBurst.spawn(world, global_position, look["frames"], look["fps"], radius / 22.0, true), palette)
+		var splash := Splash.new()
+		splash.radius = radius
+		splash.position = global_position
+		world.add_child(splash)
 		Lighting.flash(world, global_position, MoltenBall.MAGMA, radius * 3.0, 0.4)
 		AscFx.flash(world, global_position, "ring", MoltenBall.MAGMA, radius, 0.3)
 		AscFx.flash(world, global_position, "circle", Color(1.0, 0.6, 0.2, 0.35), radius, 0.2)
@@ -141,3 +145,56 @@ class Ball extends Node2D:
 		var pulse := 0.5 + 0.5 * sin(_age * 8.0)
 		draw_circle(body, r * 0.45, Color(1.0, 0.7, 0.25, 0.55 + 0.3 * pulse))
 		draw_arc(body, r, 0.0, TAU, 24, Color(1.0, 0.45, 0.1, 0.7), 1.2)
+
+
+## The burst's leftovers: a shockwave of heat, globs of lava flung out in
+## arcs that splat where they land, and a scorched patch that cools down.
+class Splash extends Node2D:
+	const LIFE := 2.0
+	const FLIGHT := 0.45
+	var radius := 52.0
+	var _age := 0.0
+	var _globs: Array = []  # [landing offset, arc height, size]
+
+	func _ready() -> void:
+		z_index = 0
+		for i in 12:
+			var a := TAU * i / 12.0 + randf_range(-0.2, 0.2)
+			var d := radius * randf_range(0.6, 1.15)
+			_globs.append([Vector2(cos(a) * d, sin(a) * d * 0.6), randf_range(18.0, 34.0), randf_range(1.8, 3.2)])
+
+	func _process(delta: float) -> void:
+		_age += delta
+		if _age >= LIFE:
+			queue_free()
+		queue_redraw()
+
+	func _draw() -> void:
+		var t := _age
+		var cool := clampf(1.0 - (t - 0.4) / (LIFE - 0.4), 0.0, 1.0)
+		# Scorched ground: dark, with a glowing rim that cools.
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.55))
+		draw_circle(Vector2.ZERO, radius * 0.75, Color(0.12, 0.05, 0.02, 0.55 * cool))
+		draw_arc(Vector2.ZERO, radius * 0.75, 0.0, TAU, 32, Color(1.0, 0.4, 0.05, 0.6 * cool * cool), 2.0)
+		draw_circle(Vector2.ZERO, radius * 0.35, Color(1.0, 0.45, 0.1, 0.4 * cool * cool))
+		# Heat shockwave.
+		if t < 0.3:
+			var u := t / 0.3
+			draw_arc(Vector2.ZERO, radius * (0.4 + 0.9 * u), 0.0, TAU, 40, Color(1.0, 0.8, 0.4, 0.7 * (1.0 - u)), 3.0 * (1.0 - u) + 1.0)
+		draw_set_transform(Vector2.ZERO)
+		# Lava globs: fly in arcs, then lie glowing where they landed.
+		for g in _globs:
+			var land: Vector2 = g[0]
+			var size: float = g[2]
+			if t < FLIGHT:
+				var u := t / FLIGHT
+				var p: Vector2 = land * u + Vector2(0, -sin(u * PI) * g[1])
+				draw_circle(p, size, Color(1.0, 0.55, 0.15))
+				draw_circle(p, size * 0.5, Color(1.0, 0.9, 0.5))
+				draw_line(p, p - land.normalized() * 5.0, Color(1.0, 0.45, 0.1, 0.5), size)
+			else:
+				var glow := clampf(1.0 - (t - FLIGHT) / (LIFE - FLIGHT), 0.0, 1.0)
+				draw_set_transform(land, 0.0, Vector2(1.0, 0.6))
+				draw_circle(Vector2.ZERO, size * 1.6, Color(0.2, 0.07, 0.03, 0.6 * glow))
+				draw_circle(Vector2.ZERO, size * 0.9, Color(1.0, 0.45, 0.1, glow))
+				draw_set_transform(Vector2.ZERO)

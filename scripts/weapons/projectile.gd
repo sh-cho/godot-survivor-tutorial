@@ -45,6 +45,8 @@ var _already_hit: Array[BaseCharacter] = []
 ## hit, on_end(position, last_target_or_null) once when it stops for good.
 var on_hit := Callable()
 var on_end := Callable()
+## on_wall(position, normal) each time it hits a wall or rock (bouncing or not).
+var on_wall := Callable()
 var _last_target: BaseCharacter
 
 var _distance_travelled: float = 0.0
@@ -97,6 +99,8 @@ func _physics_process(delta: float) -> void:
 		if wall_bounces > 0:
 			_bounce_off_wall(before_step)
 			return
+		if on_wall.is_valid():
+			on_wall.call(before_step, _wall_normal(before_step))
 		_play_hit_effect()
 		_explode()
 		queue_free()
@@ -161,19 +165,28 @@ func _explode() -> void:
 func _bounce_off_wall(from: Vector2) -> void:
 	wall_bounces -= 1
 	_play_hit_effect()
+	var normal := _wall_normal(from)
+	if on_wall.is_valid():
+		on_wall.call(from, normal)
+	if normal.x != 0.0:
+		direction.x = -direction.x
+	if normal.y != 0.0:
+		direction.y = -direction.y
+	global_position = from
+	rotation = direction.angle()
+	_already_hit.clear()  # can hit the same enemies again on the way back
+
+
+## Which way the wall it just flew into faces (back towards from):
+## sideways, up/down, or both in a corner.
+func _wall_normal(from: Vector2) -> Vector2:
 	var arena := Arena.current
 	var flip_x := arena.is_blocked(Vector2(global_position.x, from.y))
 	var flip_y := arena.is_blocked(Vector2(from.x, global_position.y))
 	if not flip_x and not flip_y:
 		flip_x = true
 		flip_y = true
-	if flip_x:
-		direction.x = -direction.x
-	if flip_y:
-		direction.y = -direction.y
-	global_position = from
-	rotation = direction.angle()
-	_already_hit.clear()  # can hit the same enemies again on the way back
+	return Vector2(-signf(direction.x) if flip_x else 0.0, -signf(direction.y) if flip_y else 0.0)
 
 
 ## Homing: turn a little towards the nearest enemy it hasn't hit.

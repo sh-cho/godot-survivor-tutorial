@@ -1,15 +1,17 @@
 extends CreatureSummon
 class_name PhantomRavens
 ## Skill gem (Witch): 3 ghostly ravens circle you (4 from gem level 10).
-## Each dives onto an enemy, pecks it and flies back. Fragile but quick;
-## a fallen raven returns after a moment. Minion spell: needs no weapon.
+## They burst out together in one cast. Each dives onto an enemy, pecks
+## it and flies back. Fragile but quick; fallen ravens are replaced (all
+## the missing ones at once) a moment later. Minion spell: needs no weapon.
 ## Only Minion supports fit.
 
 
 func _init() -> void:
 	super()
 	weapon_name = "Phantom Ravens"
-	mana_cost = 4.0
+	mana_cost = 9.0
+	summon_all_at_once = true  # the whole flock bursts out together
 
 
 func get_wanted() -> Dictionary:

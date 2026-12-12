@@ -1252,6 +1252,9 @@ func on_skill_used(weapon: Weapon, target: BaseCharacter, from_cast: bool = fals
 		_playing_out = weapon
 		var animation_left := animator.get_action_time_left() if animator != null else 0.0
 		_play_out_left = maxf(weapon.get_play_out_time(), animation_left)
+	# Any slam shatters this character's Earthshatter spikes.
+	if weapon.tags.has(SkillTags.Tag.SLAM) and not Earthshatter.spikes.is_empty():
+		Earthshatter.shatter_for(self)
 	if ascendancy != null:
 		ascendancy.on_skill_used(weapon, target)
 

@@ -6,7 +6,11 @@ class_name BeastAlly
 ##   "falcon" - Summon Companions (Ranger): circles you and dashes through
 ##              an enemy, slashing everything around where it ends (Dash).
 ##   "cat"    - Summon Companions (Ranger): a big prowling cat that runs at
-##              enemies and swipes them, making them bleed (Swipe).
+##              enemies and swipes them, making them bleed (Swipe). Its
+##              swipes never knock enemies back.
+##   "bear"   - Summon Companions (Ranger): a slow, sturdy bear that rears
+##              up and slams the ground, hitting and shoving back everything
+##              around it (BearSlam).
 
 var kind := "raven"
 var orbit_radius := 34.0
@@ -41,11 +45,16 @@ static func create(kind_: String) -> BeastAlly:
 			beast.bar_colour = Color(0.95, 0.65, 0.3)
 			beast.floating = false
 			beast.move_speed = 118.0
+		"bear":
+			beast.character_name = "Cave Bear"
+			beast.bar_colour = Color(0.7, 0.5, 0.35)
+			beast.floating = false
+			beast.move_speed = 82.0
 	return beast
 
 
 func get_move_direction() -> Vector2:
-	if kind == "cat" or not is_instance_valid(owner_character):
+	if kind == "cat" or kind == "bear" or not is_instance_valid(owner_character):
 		return super()
 	# Fliers circle you; their attacks carry them out to the enemy and back.
 	var angle := _time * (1.7 if kind == "raven" else 2.2) + _phase
@@ -67,8 +76,10 @@ func _draw() -> void:
 			_draw_bird(Color(0.55, 0.4, 0.25), Color(0.95, 0.9, 0.75), 18.0, 1.15)
 		"cat":
 			_draw_cat()
-	var width := 14.0
-	var top := Vector2(-width / 2.0, -26 if kind != "cat" else -15)
+		"bear":
+			_draw_bear()
+	var width := 14.0 if kind != "bear" else 18.0
+	var top := Vector2(-width / 2.0, -26 if kind in ["raven", "falcon"] else (-15 if kind == "cat" else -22))
 	draw_rect(Rect2(top, Vector2(width, 2)), Color(0, 0, 0, 0.7))
 	draw_rect(Rect2(top, Vector2(width * health / maxf(max_health, 0.001), 2)), bar_colour)
 
@@ -131,6 +142,34 @@ func _draw_cat() -> void:
 		for i in 3:
 			var y := -7.0 + i * 3.0
 			draw_line(Vector2(12, y - 2), Vector2(17, y + 3), Color(1.0, 0.9, 0.9, a), 1.2)
+	draw_set_transform(Vector2.ZERO)
+
+
+## A big brown bear on all fours; it rears up on its hind legs when it slams.
+func _draw_bear() -> void:
+	var f := _side()
+	draw_set_transform(Vector2(0, 8), 0.0, Vector2(1.0, 0.4))
+	draw_circle(Vector2.ZERO, 10.0, Color(0, 0, 0, 0.32))
+	var fur := Color(0.45, 0.3, 0.18)
+	var dark := Color(0.28, 0.18, 0.1)
+	var light := Color(0.62, 0.45, 0.28)
+	# Rearing: tips back during the wind-up, slams down at the hit.
+	var rear := 0.0
+	if strike_flash > 0.0:
+		rear = sin(clampf(strike_flash / BearSlam.POSE_TIME, 0.0, 1.0) * PI)
+	draw_set_transform(Vector2(0, 6), -rear * 0.7 * f, Vector2(f, 1.0))
+	var moving := velocity.length() > 5.0
+	var step := sin(_time * 9.0) * (2.0 if moving else 0.0)
+	for leg in [[-8.0, step], [-5.0, -step], [5.0, -step], [8.0, step]]:
+		draw_line(Vector2(leg[0], -4), Vector2(leg[0] + leg[1] * 0.5, 2), dark if leg[0] in [-5.0, 8.0] else fur, 3.5)
+	draw_colored_polygon(PackedVector2Array([Vector2(-12, -6), Vector2(-8, -14), Vector2(6, -15), Vector2(11, -9), Vector2(10, -3), Vector2(-11, -2)]), fur)
+	draw_line(Vector2(-6, -13), Vector2(4, -14), light, 1.5)
+	draw_circle(Vector2(13, -11), 5.0, fur)
+	draw_circle(Vector2(10.5, -16), 1.8, fur)
+	draw_circle(Vector2(15, -16), 1.8, fur)
+	draw_colored_polygon(PackedVector2Array([Vector2(15, -12), Vector2(20, -10), Vector2(15, -8)]), light)
+	draw_circle(Vector2(19.5, -10), 1.0, Color(0.1, 0.05, 0.03))
+	draw_circle(Vector2(14.5, -13), 0.8, Color(0.05, 0.03, 0.02))
 	draw_set_transform(Vector2.ZERO)
 
 
@@ -215,3 +254,35 @@ class Swipe extends Weapon:
 			var per_hit := damage * BLEED_SHARE
 			var current: float = target.dots["bleed"][0] if target.dots.has("bleed") else 0.0
 			target.apply_dot("bleed", minf(current + per_hit, per_hit * MAX_STACK), BLEED_TIME)
+
+
+## Bear: rears up and slams the ground in front of it: damage to everything
+## around the spot, shoving them back (bosses aren't moved).
+class BearSlam extends Weapon:
+	const RADIUS := 34.0
+	const REACH := 12.0  # the slam lands this far in front of the bear
+	const PUSH := 20.0
+	const POSE_TIME := 0.3
+	const DUST_SHEET := "res://assets/vfx/slam_impact.json"
+
+	func _init() -> void:
+		weapon_name = "Bear Slam"
+		tags = [SkillTags.Tag.ATTACK, SkillTags.Tag.MELEE, SkillTags.Tag.AREA, SkillTags.Tag.PHYSICAL]
+		attack_range = 28.0
+		attacks_per_second = 0.7
+
+	func attack(target: BaseCharacter) -> void:
+		var bear := get_wielder() as BeastAlly
+		bear.strike_flash = POSE_TIME
+		var world := bear.get_parent()
+		var at := bear.global_position + bear.global_position.direction_to(target.global_position) * REACH
+		var look := HeroAnimator.sheet_frames(DUST_SHEET)
+		if not look["frames"].is_empty():
+			VfxBurst.spawn(world, at + Vector2(0, 3), look["frames"], look["fps"], RADIUS / 45.0)
+		AscFx.flash(world, at, "ring", Color(0.8, 0.65, 0.45), RADIUS, 0.3)
+		for c in BaseCharacter.find_living_near(bear.get_tree(), bear.get_target_groups(), at, RADIUS):
+			hit(c, get_damage())
+			var away := (c.global_position - at).normalized()
+			if away == Vector2.ZERO:
+				away = bear.global_position.direction_to(target.global_position)
+			c.apply_knockback(away, AscFx.push_distance(c, PUSH))

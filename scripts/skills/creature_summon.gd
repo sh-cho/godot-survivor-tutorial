@@ -6,6 +6,8 @@ class_name CreatureSummon
 ## and Summon Companions.
 
 const SUMMON_INTERVAL := 1.0
+## true: everyone missing is summoned together, in one cast (one mana cost).
+var summon_all_at_once := false
 
 
 func _init() -> void:
@@ -24,6 +26,18 @@ func tick(delta: float) -> void:
 	if _raise_left > 0.0:
 		return
 	var wanted := get_wanted()
+	if summon_all_at_once:
+		var missing := {}
+		for kind in wanted:
+			if get_minions(kind).size() < wanted[kind]:
+				missing[kind] = wanted[kind] - get_minions(kind).size()
+		if missing.is_empty() or not wielder.spend_mana(get_mana_cost()):
+			return
+		for kind in missing:
+			for i in missing[kind]:
+				summon(kind)
+		_raise_left = SUMMON_INTERVAL
+		return
 	for kind in wanted:
 		if get_minions(kind).size() >= wanted[kind]:
 			continue
